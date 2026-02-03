@@ -1,0 +1,137 @@
+# DICOM Integrity & Provenance System Configuration
+
+# General settings
+general:
+  environment: development  # development, staging, production
+  log_level: INFO
+  timezone: UTC
+
+# Hash engine configuration
+hash_engine:
+  algorithm: SHA-256  # SHA-256, SHA-512, SHA3-256
+  scope: full-file    # full-file, pixel-data-only, whitelist
+  # Elements to include when scope is 'whitelist'
+  whitelist_elements:
+    - "7FE00010"  # Pixel Data
+    - "00080018"  # SOP Instance UID
+    - "00080016"  # SOP Class UID
+    - "0020000D"  # Study Instance UID
+    - "0020000E"  # Series Instance UID
+
+# Manifest service configuration
+manifest:
+  storage_type: local  # local, s3, azure
+  storage_path: ./manifests
+  immutable: true
+  retention_days: 2555  # 7 years for healthcare compliance
+  
+  # S3 WORM storage settings
+  s3:
+    bucket: dicom-integrity-manifests
+    region: us-east-1
+    object_lock_mode: GOVERNANCE  # GOVERNANCE, COMPLIANCE
+    object_lock_retention_days: 2555
+  
+  # Azure immutable storage settings
+  azure:
+    container: dicom-integrity-manifests
+    immutability_policy_days: 2555
+
+# PKI configuration (for hardened mode)
+pki:
+  enabled: false
+  cert_path: ./certs
+  ca_cert: ca.pem
+  signer_cert: signer.pem
+  signer_key: signer.key
+  key_password_env: SIGNER_KEY_PASSWORD
+  verify_ocsp: true
+  verify_crl: true
+
+# RFC-3161 Timestamp configuration
+timestamp:
+  enabled: false
+  tsa_url: https://freetsa.org/tsr  # Example TSA
+  hash_algorithm: SHA-256
+  include_certs: true
+  timeout_seconds: 30
+
+# Transport configuration
+transport:
+  # DIMSE settings
+  dimse:
+    ae_title: INTEGRITY_SCP
+    port: 11112
+    tls_enabled: true
+    tls_version: TLSv1.3
+    cert_file: ./certs/dimse.pem
+    key_file: ./certs/dimse.key
+    
+  # DICOMweb settings
+  dicomweb:
+    base_url: https://localhost:8080/dicomweb
+    tls_verify: true
+    timeout_seconds: 300
+
+# ATNA Audit configuration
+audit:
+  enabled: true
+  format: RFC5424  # RFC3164, RFC5424
+  transport: TLS   # UDP, TCP, TLS
+  
+  # Syslog settings
+  syslog:
+    host: localhost
+    port: 6514
+    facility: LOCAL0
+    
+  # Local audit file (backup)
+  local_file: ./logs/audit.log
+  
+  # Events to audit
+  events:
+    - DICOM_INSTANCE_TRANSFERRED
+    - INTEGRITY_CHECK_PERFORMED
+    - SIGNATURE_CREATED
+    - SIGNATURE_VERIFIED
+    - MANIFEST_CREATED
+    - MANIFEST_ACCESSED
+    - AUTHENTICATION_SUCCESS
+    - AUTHENTICATION_FAILURE
+
+# Integrity agent configuration
+agent:
+  # Sender agent
+  sender:
+    enabled: true
+    batch_size: 100
+    parallel_workers: 4
+    
+  # Receiver agent
+  receiver:
+    enabled: true
+    quarantine_on_mismatch: true
+    quarantine_path: ./quarantine
+    alert_on_mismatch: true
+
+# API configuration
+api:
+  enabled: true
+  host: 0.0.0.0
+  port: 8000
+  cors_origins:
+    - http://localhost:3000
+  api_key_enabled: true
+
+# Alerting configuration
+alerts:
+  enabled: true
+  channels:
+    - type: webhook
+      url: https://hooks.example.com/integrity-alerts
+    - type: email
+      smtp_host: smtp.example.com
+      smtp_port: 587
+      from_address: alerts@example.com
+      to_addresses:
+        - security@example.com
